@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDFReaderX v1.3 - Alta Definição & Cinema Mode</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #1e293b; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        
+        /* --- ESTILIZAÇÃO CUSTOMIZADA PARA TELA CHEIA --- */
+        #viewer-container:fullscreen {
+            background-color: #0f172a;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* Teleporta e transforma os botões de navegação em uma ilha flutuante inferior */
+        #viewer-container:fullscreen #nav-buttons-container {
+            position: fixed !important;
+            bottom: 24px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            z-index: 100 !important;
+            background-color: rgba(30, 41, 59, 0.85) !important;
+            backdrop-filter: blur(12px) !important;
+            -webkit-backdrop-filter: blur(12px) !important;
+            padding: 10px 20px !important;
+            border-radius: 9999px !important;
+            border: 1px solid rgba(71, 85, 105, 0.6) !important;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.6) !important;
+            gap: 16px !important;
+        }
+
+        /* Garante que o texto dos botões apareça de forma elegante na tela cheia */
+        #viewer-container:fullscreen #nav-buttons-container span {
+            display: inline !important;
+        }
+
+        /* Melhora o contraste dos botões flutuantes na tela cheia */
+        #viewer-container:fullscreen #nav-buttons-container button {
+            background-color: #3b82f6 !important;
+        }
+        #viewer-container:fullscreen #nav-buttons-container button:hover {
+            background-color: #2563eb !important;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen p-4 md:p-8">
+
+    <div class="w-full max-w-5xl space-y-6">
+        
+        <div class="text-center space-y-2">
+            <h1 class="text-3xl font-black text-white tracking-tight flex items-center justify-center gap-3">
+                <i class="fa-solid fa-file-pdf text-red-500 text-4xl"></i> PDFReaderX v1.3
+            </h1>
+            <p class="text-sm text-gray-400">Qualidade de renderização Ultra-Sharp e interface adaptável de leitura.</p>
+        </div>
+
+        <div class="bg-gray-900 p-6 rounded-2xl border-2 border-dashed border-slate-700 hover:border-blue-500 transition text-center relative group">
+            <input type="file" id="pdf-upload" accept=".pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+            <div class="space-y-2">
+                <i class="fa-solid fa-cloud-arrow-up text-slate-500 group-hover:text-blue-400 text-3xl transition"></i>
+                <p class="text-sm font-medium text-slate-300">Clique aqui ou arraste o seu arquivo <span class="text-blue-400 font-bold">PDF</span></p>
+                <p class="text-xs text-slate-500" id="file-name">Nenhum arquivo selecionado</p>
+            </div>
+        </div>
+
+        <div id="viewer-container" class="hidden flex-col bg-gray-900 rounded-2xl border border-slate-700 overflow-hidden shadow-2xl w-full transition-all duration-300">
+            
+            <div id="controls-bar" class="bg-gray-800 p-3 md:p-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 shadow-lg shrink-0 relative">
+                
+                <div id="nav-buttons-container" class="flex items-center gap-2 transition-all duration-300">
+                    <button id="btn-prev" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 px-3 md:px-4 rounded-lg text-xs transition flex items-center gap-1 shadow-md">
+                        <i class="fa-solid fa-chevron-left"></i> <span class="hidden md:inline">Anterior</span>
+                    </button>
+                    <button id="btn-next" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 px-3 md:px-4 rounded-lg text-xs transition flex items-center gap-1 shadow-md">
+                        <span class="hidden md:inline">Próxima</span> <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+
+                <div class="text-center">
+                    <div class="text-xs md:text-sm font-medium text-slate-300 font-mono">
+                        Pág: <span id="page-num" class="text-blue-400 font-bold">0</span> / <span id="page-count" class="text-slate-400">0</span>
+                    </div>
+                    <div id="save-status" class="text-[9px] md:text-[10px] text-green-400 font-semibold opacity-0 transition-opacity duration-300 flex items-center justify-center gap-1 mt-0.5 absolute w-full left-0">
+                        <i class="fa-solid fa-floppy-disk"></i> Progresso Salvo!
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="btn-zoom-out" class="bg-slate-700 hover:bg-slate-600 text-white p-2 rounded-lg text-xs transition" title="Diminuir Zoom">
+                        <i class="fa-solid fa-magnifying-glass-minus"></i>
+                    </button>
+                    <button id="btn-zoom-in" class="bg-slate-700 hover:bg-slate-600 text-white p-2 rounded-lg text-xs transition" title="Aumentar Zoom">
+                        <i class="fa-solid fa-magnifying-glass-plus"></i>
+                    </button>
+                    <button id="btn-fullscreen" class="bg-blue-600 hover:bg-blue-500 text-white p-2 rounded-lg text-xs transition ml-2 shadow-lg" title="Tela Cheia">
+                        <i class="fa-solid fa-expand"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="canvas-wrapper" class="p-2 md:p-4 flex justify-center overflow-auto custom-scrollbar bg-slate-900 w-full" style="max-height: 65vh;">
+                <canvas id="pdf-canvas" class="bg-white rounded shadow-md max-w-none transition-transform duration-200"></canvas>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+        let pdfDoc = null,
+            pageNum = 1,
+            pageRendering = false,
+            pageNumPending = null,
+            scale = 1.0, 
+            isInitialLoad = true,
+            currentFileName = "",
+            canvas = document.getElementById('pdf-canvas'),
+            ctx = canvas.getContext('2d'),
+            viewerContainer = document.getElementById('viewer-container'),
+            canvasWrapper = document.getElementById('canvas-wrapper'),
+            btnFullscreen = document.getElementById('btn-fullscreen');
+
+        function mostrarAvisoSalvo() {
+            const status = document.getElementById('save-status');
+            status.classList.remove('opacity-0');
+            setTimeout(() => status.classList.add('opacity-0'), 1000);
+        }
+
+        function salvarProgresso() {
+            if (currentFileName) {
+                localStorage.setItem(`pdf-key-${currentFileName}`, pageNum);
+                mostrarAvisoSalvo();
+            }
+        }
+
+        function renderPage(num) {
+            pageRendering = true;
+            
+            pdfDoc.getPage(num).then((page) => {
+                
+                // Cálculo automático de responsividade para preencher a largura da tela do dispositivo
+                if (isInitialLoad) {
+                    let availableWidth = canvasWrapper.clientWidth - 32; 
+                    let unscaledViewport = page.getViewport({ scale: 1.0 });
+                    
+                    scale = availableWidth / unscaledViewport.width;
+                    if (scale > 1.4) scale = 1.4; // Limite inteligente para monitores gigantes
+                    
+                    isInitialLoad = false;
+                }
+
+                // --- CORREÇÃO DE QUALIDADE CRUCIAL (DEVICE PIXEL RATIO) ---
+                // Detecta se a tela é de alta resolução (Retina, 4K, Mobile) e multiplica os pixels
+                let dpr = window.devicePixelRatio || 1;
+                let viewport = page.getViewport({ scale: scale * dpr });
+                
+                // Define a resolução INTERNA do desenho (alta definição)
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+
+                // Força o tamanho VISUAL (CSS) a se manter proporcional à escala padrão
+                canvas.style.width = (viewport.width / dpr) + "px";
+                canvas.style.height = (viewport.height / dpr) + "px";
+                // -----------------------------------------------------------
+
+                let renderContext = {
+                    canvasContext: ctx,
+                    viewport: viewport
+                };
+                
+                let renderTask = page.render(renderContext);
+
+                renderTask.promise.then(() => {
+                    pageRendering = false;
+                    if (pageNumPending !== null) {
+                        renderPage(pageNumPending);
+                        pageNumPending = null;
+                    }
+                });
+            });
+
+            document.getElementById('page-num').textContent = num;
+        }
+
+        function queueRenderPage(num) {
+            if (pageRendering) {
+                pageNumPending = num;
+            } else {
+                renderPage(num);
+            }
+            salvarProgresso();
+        }
+
+        document.getElementById('btn-prev').addEventListener('click', (e) => {
+            e.stopPropagation(); // Evita conflitos de clique em tela cheia
+            if (pageNum <= 1) return;
+            pageNum--;
+            queueRenderPage(pageNum);
+        });
+
+        document.getElementById('btn-next').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (pageNum >= pdfDoc.numPages) return;
+            pageNum++;
+            queueRenderPage(pageNum);
+        });
+
+        document.getElementById('btn-zoom-in').addEventListener('click', () => {
+            scale += 0.15;
+            renderPage(pageNum);
+        });
+
+        document.getElementById('btn-zoom-out').addEventListener('click', () => {
+            if (scale <= 0.4) return;
+            scale -= 0.15;
+            renderPage(pageNum);
+        });
+
+        // Controle de Tela Cheia
+        btnFullscreen.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                viewerContainer.requestFullscreen().catch(err => {
+                    alert(`Erro ao ativar tela cheia: ${err.message}`);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        // Evento que gerencia a transição dinâmica de layout para a Tela Cheia
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement) {
+                viewerContainer.classList.remove('rounded-2xl', 'border');
+                canvasWrapper.style.maxHeight = 'calc(100vh - 68px)'; // Maximiza a área vertical útil de leitura
+                btnFullscreen.innerHTML = '<i class="fa-solid fa-compress"></i>';
+            } else {
+                viewerContainer.classList.add('rounded-2xl', 'border');
+                canvasWrapper.style.maxHeight = '65vh'; // Retorna para visualização em janelas menores
+                btnFullscreen.innerHTML = '<i class="fa-solid fa-expand"></i>';
+            }
+        });
+
+        // Upload do Arquivo
+        document.getElementById('pdf-upload').addEventListener('change', (e) => {
+            let file = e.target.files[0];
+            if (!file || file.type !== "application/pdf") {
+                alert("Por favor, selecione um arquivo PDF válido.");
+                return;
+            }
+
+            currentFileName = file.name;
+            document.getElementById('file-name').textContent = currentFileName;
+            isInitialLoad = true; 
+
+            let fileReader = new FileReader();
+            fileReader.onload = function() {
+                let typedarray = new Uint8Array(this.result);
+
+                pdfjsLib.getDocument(typedarray).promise.then((pdfDoc_) => {
+                    pdfDoc = pdfDoc_;
+                    document.getElementById('page-count').textContent = pdfDoc.numPages;
+                    
+                    const paginaSalva = localStorage.getItem(`pdf-key-${currentFileName}`);
+                    if (paginaSalva) {
+                        const pagInt = parseInt(paginaSalva);
+                        if (pagInt >= 1 && pagInt <= pdfDoc.numPages) {
+                            pageNum = pagInt;
+                        } else { pageNum = 1; }
+                    } else { pageNum = 1; }
+
+                    document.getElementById('viewer-container').classList.remove('hidden');
+                    document.getElementById('viewer-container').classList.add('flex');
+                    
+                    renderPage(pageNum);
+                }).catch(err => {
+                    console.error("Erro ao carregar o PDF: ", err);
+                    alert("Erro ao processar o arquivo PDF.");
+                });
+            };
+            fileReader.readAsArrayBuffer(file);
+        });
+    </script>
+</body>
+</html>
